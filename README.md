@@ -44,11 +44,35 @@ Open [**Releases**](https://github.com/giga2001/TubeLoad/releases/latest) and do
 Android will ask to allow installing from this source — allow it once.
 Android ნებართვას მოგთხოვს „უცნობი წყაროდან დაყენებაზე“ — დართე ერთხელ.
 
+## iPhone
+
+Apple does not allow download apps like this in the App Store, so on iPhone TubeLoad runs inside the free **a-Shell** app — same features, same updates.
+Apple ასეთ აპებს App Store-ში არ უშვებს, ამიტომ iPhone-ზე TubeLoad უფასო **a-Shell** აპში მუშაობს — იგივე ფუნქციებით და განახლებებით.
+
+1. Install **a-Shell** from the App Store · დააყენე **a-Shell** App Store-იდან: <https://apps.apple.com/app/a-shell/id1473805438>
+2. Open a-Shell, paste this line and press Enter (once, ~2 min) · გახსენი a-Shell, ჩასვი ეს ხაზი და დააჭირე Enter (ერთხელ, ~2 წთ):
+
+   ```
+   curl -fsSL https://raw.githubusercontent.com/giga2001/TubeLoad/main/ios/install.sh -o install.sh && sh install.sh
+   ```
+
+3. Copy a video link (Share → Copy link), open a-Shell, type `tubeload` and press Enter. Choose **1 = Video** or **2 = Music**, then the quality.
+   დააკოპირე ვიდეოს ბმული (Share → Copy link), გახსენი a-Shell, ჩაწერე `tubeload` და დააჭირე Enter. აირჩიე **1 = ვიდეო** ან **2 = მუსიკა**, შემდეგ ხარისხი.
+4. Files are in **Files → On My iPhone → a-Shell → TubeLoad → Video / Music**. After a download TubeLoad offers to open the file: use **Share → Save to Files** to move it anywhere — iCloud, another folder or a USB drive.
+   ფაილები: **Files → On My iPhone → a-Shell → TubeLoad → Video / Music**. გადმოწერის შემდეგ TubeLoad ფაილის გახსნას შემოგთავაზებს: **Share → Save to Files**-ით შეინახე სადაც გინდა — iCloud, სხვა საქაღალდე ან USB ფლეშკა.
+
+Georgian / ქართული: `tubeload --lang ka` · English: `tubeload --lang en`
+
+**Optional — from the Share button · სურვილისამებრ — „გაზიარების“ ღილაკიდან:** in the Shortcuts app create a shortcut with one action, a-Shell **Execute Command**: `tubeload "` + *Shortcut Input* + `"` (run it in the a-Shell app), and turn on **Show in Share Sheet**.
+Shortcuts აპში შექმენი shortcut ერთი მოქმედებით — a-Shell **Execute Command**: `tubeload "` + *Shortcut Input* + `"` (გაუშვი a-Shell აპში) — და ჩართე **Show in Share Sheet**.
+
+YouTube on iPhone uses the [yt-dlp-ios](https://github.com/yousif-toama/yt-dlp-ios) helper (Apple's built-in JavaScript engine), installed automatically.
+
 ## Notes · შენიშვნები
 
 - Instagram & Facebook: only **public** posts · მხოლოდ **საჯარო** პოსტები.
 - Some TikTok posts are blocked in some countries · ზოგი TikTok პოსტი ზოგ ქვეყანაში დაბლოკილია.
 - Download only content you have the right to download · გადმოწერე მხოლოდ ის, რისი უფლებაც გაქვს.
-- This repository only hosts the app releases · ეს რეპოზიტორია მხოლოდ აპის ვერსიებს შეიცავს.
+- This repository hosts the Android releases and the iPhone script · ეს რეპოზიტორია შეიცავს Android-ის ვერსიებს და iPhone-ის სკრიპტს.
 
 Built on [yt-dlp](https://github.com/yt-dlp/yt-dlp) and [youtubedl-android](https://github.com/yausername/youtubedl-android).

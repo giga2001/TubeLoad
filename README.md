@@ -1,7 +1,7 @@
 # TubeLoad
 
-**Video & music downloader for Android** — YouTube, TikTok, Instagram, Facebook.
-**ვიდეოსა და მუსიკის გადმომწერი Android-ისთვის** — YouTube, TikTok, Instagram, Facebook.
+**Video & music downloader for Android, iPhone and Windows** — YouTube, TikTok, Instagram, Facebook.
+**ვიდეოსა და მუსიკის გადმომწერი Android-ისთვის, iPhone-ისა და Windows-ისთვის** — YouTube, TikTok, Instagram, Facebook.
 
 - 🎬 Video up to 4K (MP4) · ვიდეო 4K-მდე (MP4)
 - ✅ Up to 1080p always H.264 — plays correctly on every phone and in Messenger · 1080p-მდე ყოველთვის H.264, ყველა ტელეფონზე და Messenger-ში სწორად უკრავს
@@ -69,11 +69,22 @@ Shortcuts აპში შექმენი shortcut ერთი მოქმ�
 
 YouTube on iPhone uses the [yt-dlp-ios](https://github.com/yousif-toama/yt-dlp-ios) helper (Apple's built-in JavaScript engine), installed automatically.
 
+## Windows (PC · კომპიუტერი)
+
+1. Open [**Releases**](https://github.com/giga2001/TubeLoad/releases/latest) and download `TubeLoad-Setup-….exe` (Windows 10/11, 64-bit).
+   გახსენი [**Releases**](https://github.com/giga2001/TubeLoad/releases/latest) და გადმოწერე `TubeLoad-Setup-….exe` (Windows 10/11, 64-bit).
+2. Run it. If Windows says “Windows protected your PC”, click **More info → Run anyway** (the app is free and not signed with a paid certificate). No administrator rights needed.
+   გაუშვი. თუ Windows დაწერს „Windows protected your PC“, დააჭირე **More info → Run anyway** (აპი უფასოა და ფასიანი სერტიფიკატით არ არის ხელმოწერილი). ადმინისტრატორის უფლებები საჭირო არ არის.
+3. Videos are saved to **Videos\TubeLoad**, music to **Music\TubeLoad** — or choose a USB drive or any folder with **Save to**.
+   ვიდეოები ინახება **Videos\TubeLoad**-ში, მუსიკა **Music\TubeLoad**-ში — ან **შენახვა** ღილაკით აირჩიე USB ფლეშკა ან ნებისმიერი საქაღალდე.
+
+For a new version, install the new `TubeLoad-Setup` over the old one · ახალი ვერსიისთვის ახალი `TubeLoad-Setup` ძველის თავზე დააყენე.
+
 ## Notes · შენიშვნები
 
 - Instagram & Facebook: only **public** posts · მხოლოდ **საჯარო** პოსტები.
 - Some TikTok posts are blocked in some countries · ზოგი TikTok პოსტი ზოგ ქვეყანაში დაბლოკილია.
 - Download only content you have the right to download · გადმოწერე მხოლოდ ის, რისი უფლებაც გაქვს.
-- This repository hosts the Android releases and the iPhone script · ეს რეპოზიტორია შეიცავს Android-ის ვერსიებს და iPhone-ის სკრიპტს.
+- This repository hosts the Android and Windows releases and the iPhone script · ეს რეპოზიტორია შეიცავს Android-ისა და Windows-ის ვერსიებს და iPhone-ის სკრიპტს.
 
 Built on [yt-dlp](https://github.com/yt-dlp/yt-dlp) and [youtubedl-android](https://github.com/yausername/youtubedl-android).

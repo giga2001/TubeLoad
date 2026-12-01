@@ -4,6 +4,7 @@
 **ვიდეოსა და მუსიკის გადმომწერი Android-ისთვის** — YouTube, TikTok, Instagram, Facebook.
 
 - 🎬 Video up to 4K (MP4) · ვიდეო 4K-მდე (MP4)
+- ✅ Up to 1080p always H.264 — plays correctly on every phone and in Messenger · 1080p-მდე ყოველთვის H.264, ყველა ტელეფონზე და Messenger-ში სწორად უკრავს
 - 🎵 Music as MP3 320/192/128 kbps or original M4A · მუსიკა MP3-ად ან ორიგინალი M4A
 - 💾 Save to phone memory, SD card, USB drive or any folder · შენახვა ტელეფონში, SD ბარათზე, USB ფლეშკაზე ან ნებისმიერ საქაღალდეში
 - 📤 “Share → TubeLoad” from YouTube, TikTok, Instagram, Facebook

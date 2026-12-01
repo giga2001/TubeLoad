@@ -249,8 +249,8 @@ def needs_h264(info, height):
 def h264_args(ffmpeg, height):
     """ffmpeg output arguments for H.264 + AAC, or None when this ffmpeg has no H.264 encoder."""
     try:
-        out = subprocess.run([ffmpeg or "ffmpeg", "-hide_banner", "-encoders"],
-                             capture_output=True, text=True, timeout=30).stdout or ""
+        out = subprocess.run([ffmpeg or "ffmpeg", "-hide_banner", "-encoders"], capture_output=True, text=True,
+                             timeout=30, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout or ""
     except (OSError, subprocess.SubprocessError):
         return None
     audio = ["-c:a", "aac", "-b:a", "192k"]
@@ -355,7 +355,8 @@ def load_youtube_helper():
         return False
 
 
-def base_options(ffmpeg=None, youtube_helper=False):
+def base_options(ffmpeg=None, youtube_helper=False, js_runtimes=None):
+    """js_runtimes: e.g. {"quickjs": {"path": "...\\qjs.exe"}} (the Windows app ships QuickJS)."""
     opts = {
         "noplaylist": True,
         "playlist_items": "1",
@@ -368,6 +369,8 @@ def base_options(ffmpeg=None, youtube_helper=False):
     }
     if youtube_helper:
         opts["extractor_args"] = {"youtube": {"player_client": YOUTUBE_CLIENTS}}
+    elif js_runtimes:
+        opts["js_runtimes"] = js_runtimes
     elif shutil.which("node"):  # on a computer: use Node.js if there is one
         opts["js_runtimes"] = {"node": {}}
     if ffmpeg:
@@ -375,23 +378,33 @@ def base_options(ffmpeg=None, youtube_helper=False):
     return opts
 
 
-def _converting_hook():
+def _print_notice(key):
+    print(T.s(key))
+
+
+def _converting_hook(notify):
     shown = []
 
     def hook(d):  # yt-dlp may report the same start more than once
         if d.get("status") == "started" and d.get("postprocessor") == "VideoConvertor" and not shown:
             shown.append(True)
-            print(T.s("converting"))
+            notify("converting")
     return hook
 
 
-def download(yt_dlp, url, choice, base, info=None, dry_run=False, convert=True):
-    """choice: ("video", height|None) or ("audio", key). info: already loaded video info, if any.
-    Returns the saved file path."""
+def download(yt_dlp, url, choice, base, info=None, dry_run=False, convert=True, out_dir=None, tmp_root=None,
+             progress_hooks=(), pp_hooks=(), notify=_print_notice, extra=None):
+    """choice: ("video", height|None) or ("audio", key). info: already loaded video info, if any (only used to
+    decide whether to convert to H.264 — the download itself always loads the link again).
+    The Windows app also passes its own folders, hooks (progress, cancel), notify (texts) and extra
+    yt-dlp options. Returns the saved file path."""
     kind, value = choice
-    out_dir = OUT_DIRS[kind]
+    out_dir = out_dir or OUT_DIRS[kind]
     os.makedirs(out_dir, exist_ok=True)
     opts = dict(base)
+    opts.update(extra or {})
+    opts["progress_hooks"] = list(progress_hooks)
+    opts["postprocessor_hooks"] = list(pp_hooks)
     opts["outtmpl"] = "%(title).120B.%(ext)s"
     pps = [{"key": "FFmpegMetadata", "add_metadata": True}]
     convert_args = None
@@ -412,7 +425,7 @@ def download(yt_dlp, url, choice, base, info=None, dry_run=False, convert=True):
             # merge into MKV (and remux single files to MKV), then encode MKV -> H.264/AAC MP4
             opts["merge_output_format"] = "mkv"
             opts["postprocessor_args"] = {"videoconvertor+ffmpeg_o": convert_args}
-            opts["postprocessor_hooks"] = [_converting_hook()]
+            opts["postprocessor_hooks"].append(_converting_hook(notify))
             pps[:0] = [{"key": "FFmpegVideoRemuxer", "preferedformat": "mkv"},
                        {"key": "FFmpegVideoConvertor", "preferedformat": "mp4"}]
         else:
@@ -431,11 +444,14 @@ def download(yt_dlp, url, choice, base, info=None, dry_run=False, convert=True):
         opts["simulate"] = True
         opts["postprocessors"] = []
     # work files go to a hidden temp folder; only the finished file is moved to Video/Music
-    tmp = tempfile.mkdtemp(prefix=".tmp-", dir=ROOT)
+    os.makedirs(tmp_root or ROOT, exist_ok=True)
+    tmp = tempfile.mkdtemp(prefix=".tmp-", dir=tmp_root or ROOT)
     opts["paths"] = {"home": out_dir, "temp": tmp}
     try:
         with yt_dlp.YoutubeDL(opts) as ydl:
-            result = ydl.process_ie_result(info, download=not dry_run) if info else ydl.extract_info(url, download=not dry_run)
+            # Always load the link again here: YouTube answers HTTP 403 when the info (stream links) came from
+            # another YoutubeDL. `info` is only used above to decide about the H.264 conversion.
+            result = ydl.extract_info(url, download=not dry_run)
             if dry_run:
                 print("[dry-run] format %s  %s  vcodec %s  convert-to-h264 %s" % (
                     result.get("format_id") or "?", result.get("resolution") or "", result.get("vcodec"),
@@ -444,14 +460,15 @@ def download(yt_dlp, url, choice, base, info=None, dry_run=False, convert=True):
             files = [d.get("filepath") for d in (result.get("requested_downloads") or []) if d.get("filepath")]
             files = [p for p in files if os.path.exists(p)]
             return files[-1] if files else None
-    except Exception:
-        if not convert_args:
+    except Exception as e:
+        if not convert_args or "postprocessing" not in str(e).lower():
             raise
         # the conversion failed (e.g. this ffmpeg can't do it): keep the original format instead
-        print(T.s("keep_original"))
+        notify("keep_original")
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
-    return download(yt_dlp, url, choice, base, info=info, convert=False)
+    return download(yt_dlp, url, choice, base, info=info, convert=False, out_dir=out_dir, tmp_root=tmp_root,
+                    progress_hooks=progress_hooks, pp_hooks=pp_hooks, notify=notify, extra=extra)
 
 
 def ask(prompt, count):

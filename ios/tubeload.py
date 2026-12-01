@@ -24,9 +24,10 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 
 DOCS = os.path.join(os.path.expanduser("~"), "Documents")
 ROOT = os.path.join(DOCS, "TubeLoad")
@@ -59,6 +60,8 @@ STRINGS = {
         "m4a": "M4A · Original",
         "no_conversion": "No conversion",
         "downloading": "Downloading…",
+        "converting": "Converting to H.264 so it plays correctly on every phone…",
+        "keep_original": "Couldn't convert to H.264 — saving it in the original format.",
         "saved": "Saved: {path}",
         "where": "Find it in Files → On My iPhone → a-Shell → TubeLoad → {folder}",
         "open": "Open it now (play it, or share/save to Files, a USB drive or iCloud)? [Y/n] ",
@@ -92,6 +95,8 @@ STRINGS = {
         "m4a": "M4A · ორიგინალი",
         "no_conversion": "კონვერტაციის გარეშე",
         "downloading": "მიმდინარეობს გადმოწერა…",
+        "converting": "H.264-ში გადაყვანა, რომ ყველა ტელეფონზე სწორად ითამაშოს…",
+        "keep_original": "H.264-ში გადაყვანა ვერ მოხერხდა — ფაილი ორიგინალ ფორმატში ინახება.",
         "saved": "შენახულია: {path}",
         "where": "იპოვი: Files → On My iPhone → a-Shell → TubeLoad → {folder}",
         "open": "გავხსნა ახლა (მოსმენა/ყურება, ან გაზიარება/შენახვა Files-ში, USB ფლეშკაზე, iCloud-ში)? [Y/n] ",
@@ -222,6 +227,41 @@ def _res(f):
     return min(w, h) if (w and h) else max(w, h)
 
 
+# H.264 (AVC) plays correctly everywhere. VP9/AV1/HEVC (e.g. Facebook serves some videos only
+# as VP9) shows green dots on some phones and in Messenger, and VP9 doesn't play in iPhone's
+# Photos/Files at all, so such videos are converted to H.264 after the download.
+# 2K/4K (YouTube only) stay as they are: converting them on a phone would take far too long.
+MAX_CONVERT_RES = 1080
+AVC_FILTER = "[vcodec~='(?i)^(avc|h264)']"
+
+
+def _is_h264(f):
+    return (f.get("vcodec") or "").lower().startswith(("avc", "h264"))
+
+
+def needs_h264(info, height):
+    """True when the site has no H.264 at this quality (same rule as the Android app)."""
+    if not height or height > MAX_CONVERT_RES:
+        return False
+    return not any(_has_video(f) and _is_h264(f) and _res(f) >= height for f in info.get("formats") or [])
+
+
+def h264_args(ffmpeg, height):
+    """ffmpeg output arguments for H.264 + AAC, or None when this ffmpeg has no H.264 encoder."""
+    try:
+        out = subprocess.run([ffmpeg or "ffmpeg", "-hide_banner", "-encoders"],
+                             capture_output=True, text=True, timeout=30).stdout or ""
+    except (OSError, subprocess.SubprocessError):
+        return None
+    audio = ["-c:a", "aac", "-b:a", "192k"]
+    if re.search(r"\blibx264\b", out):
+        return ["-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-pix_fmt", "yuv420p", *audio]
+    if re.search(r"\bh264_videotoolbox\b", out):  # iPhone / Mac hardware encoder
+        rate = "3M" if height <= 480 else "5M" if height <= 720 else "8M"
+        return ["-c:v", "h264_videotoolbox", "-b:v", rate, "-pix_fmt", "yuv420p", *audio]
+    return None
+
+
 def video_options(info):
     """[(label, sublabel, height or None, size)] — highest first."""
     formats = info.get("formats") or []
@@ -237,16 +277,12 @@ def video_options(info):
             by_res.setdefault(_res(f), []).append(f)
     options = []
     for res in sorted(by_res, reverse=True):
-        cands = by_res[res]
+        # the download takes the H.264 format when there is one, so size and fps come from it
+        cands = [f for f in by_res[res] if _is_h264(f)] or by_res[res]
         max_fps = max(int(f.get("fps") or 0) for f in cands)
         chosen = sorted(
             cands,
-            key=lambda f: (
-                int(f.get("fps") or 0),
-                _size(f) > 0,
-                (f.get("vcodec") or "").startswith("avc"),
-                f.get("tbr") or 0,
-            ),
+            key=lambda f: (int(f.get("fps") or 0), _size(f) > 0, f.get("tbr") or 0),
             reverse=True,
         )[0]
         size = _size(chosen) or (int((chosen.get("tbr") or 0) * 125 * duration))
@@ -339,18 +375,49 @@ def base_options(ffmpeg=None, youtube_helper=False):
     return opts
 
 
-def download(yt_dlp, url, choice, base, dry_run=False):
-    """choice: ("video", height|None) or ("audio", key). Returns the saved file path."""
+def _converting_hook():
+    shown = []
+
+    def hook(d):  # yt-dlp may report the same start more than once
+        if d.get("status") == "started" and d.get("postprocessor") == "VideoConvertor" and not shown:
+            shown.append(True)
+            print(T.s("converting"))
+    return hook
+
+
+def download(yt_dlp, url, choice, base, info=None, dry_run=False, convert=True):
+    """choice: ("video", height|None) or ("audio", key). info: already loaded video info, if any.
+    Returns the saved file path."""
     kind, value = choice
     out_dir = OUT_DIRS[kind]
     os.makedirs(out_dir, exist_ok=True)
     opts = dict(base)
-    opts["outtmpl"] = os.path.join(out_dir, "%(title).120B.%(ext)s")
+    opts["outtmpl"] = "%(title).120B.%(ext)s"
     pps = [{"key": "FFmpegMetadata", "add_metadata": True}]
+    convert_args = None
     if kind == "video":
-        sort = ["res:%d" % value if value else "res", "fps", "vcodec:h264", "acodec:m4a"]
-        opts.update({"format": "bv*+ba/b", "format_sort": sort, "merge_output_format": "mp4"})
-        pps.insert(0, {"key": "FFmpegVideoRemuxer", "preferedformat": "mp4"})
+        h = value
+        # H.264 at the chosen quality first (plays everywhere); otherwise any codec
+        fmt = ("bv*{a}[height>=?{h}][width>=?{h}]+ba/b{a}[height>=?{h}][width>=?{h}]/bv*+ba/b".format(a=AVC_FILTER, h=h)
+               if h else "bv*+ba/b")
+        sort = ["res:%d" % h if h else "res", "fps", "vcodec:h264", "acodec:m4a"]
+        opts.update({"format": fmt, "format_sort": sort})
+        if convert and h and h <= MAX_CONVERT_RES:
+            if info is None:
+                with yt_dlp.YoutubeDL(dict(base, quiet=True)) as ydl:
+                    info = ydl.extract_info(url, download=False)
+            if needs_h264(info, h):
+                convert_args = h264_args(base.get("ffmpeg_location"), h)
+        if convert_args:
+            # merge into MKV (and remux single files to MKV), then encode MKV -> H.264/AAC MP4
+            opts["merge_output_format"] = "mkv"
+            opts["postprocessor_args"] = {"videoconvertor+ffmpeg_o": convert_args}
+            opts["postprocessor_hooks"] = [_converting_hook()]
+            pps[:0] = [{"key": "FFmpegVideoRemuxer", "preferedformat": "mkv"},
+                       {"key": "FFmpegVideoConvertor", "preferedformat": "mp4"}]
+        else:
+            opts["merge_output_format"] = "mp4"
+            pps.insert(0, {"key": "FFmpegVideoRemuxer", "preferedformat": "mp4"})
     elif value == "m4a":
         opts["format"] = "ba[ext=m4a]/ba/b"
         pps.insert(0, {"key": "FFmpegExtractAudio", "preferredcodec": "m4a"})
@@ -363,15 +430,28 @@ def download(yt_dlp, url, choice, base, dry_run=False):
     if dry_run:
         opts["simulate"] = True
         opts["postprocessors"] = []
-    with yt_dlp.YoutubeDL(opts) as ydl:
-        info = ydl.extract_info(url, download=not dry_run)
-        if dry_run:
-            fmt = info.get("format_id") or "?"
-            print("[dry-run] format %s  %s" % (fmt, info.get("resolution") or ""))
-            return None
-        files = [d.get("filepath") for d in (info.get("requested_downloads") or []) if d.get("filepath")]
-        files = [p for p in files if os.path.exists(p)]
-        return files[-1] if files else None
+    # work files go to a hidden temp folder; only the finished file is moved to Video/Music
+    tmp = tempfile.mkdtemp(prefix=".tmp-", dir=ROOT)
+    opts["paths"] = {"home": out_dir, "temp": tmp}
+    try:
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            result = ydl.process_ie_result(info, download=not dry_run) if info else ydl.extract_info(url, download=not dry_run)
+            if dry_run:
+                print("[dry-run] format %s  %s  vcodec %s  convert-to-h264 %s" % (
+                    result.get("format_id") or "?", result.get("resolution") or "", result.get("vcodec"),
+                    (convert_args[1] if convert_args else "no")))
+                return None
+            files = [d.get("filepath") for d in (result.get("requested_downloads") or []) if d.get("filepath")]
+            files = [p for p in files if os.path.exists(p)]
+            return files[-1] if files else None
+    except Exception:
+        if not convert_args:
+            raise
+        # the conversion failed (e.g. this ffmpeg can't do it): keep the original format instead
+        print(T.s("keep_original"))
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    return download(yt_dlp, url, choice, base, info=info, convert=False)
 
 
 def ask(prompt, count):
@@ -440,6 +520,7 @@ def main(argv=None):
     elif args.audio:
         choice = ("audio", args.audio)
 
+    info = None
     try:
         if choice is None:
             print(T.s("loading"))
@@ -459,7 +540,7 @@ def main(argv=None):
 
         print(T.s("downloading"))
         started = time.time()
-        path = download(yt_dlp, url, choice, base, dry_run=args.dry_run)
+        path = download(yt_dlp, url, choice, base, info=info, dry_run=args.dry_run)
     except Exception as e:  # yt_dlp.utils.DownloadError and friends
         print(T.s("failed", msg=friendly_error(e)))
         return 1

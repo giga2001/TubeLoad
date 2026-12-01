@@ -5,6 +5,7 @@
 
 - 🎬 Video up to 4K (MP4) · ვიდეო 4K-მდე (MP4)
 - 🎵 Music as MP3 320/192/128 kbps or original M4A · მუსიკა MP3-ად ან ორიგინალი M4A
+- 💾 Save to phone memory, SD card, USB drive or any folder · შენახვა ტელეფონში, SD ბარათზე, USB ფლეშკაზე ან ნებისმიერ საქაღალდეში
 - 📤 “Share → TubeLoad” from YouTube, TikTok, Instagram, Facebook
 - 🌐 English / ქართული
 
